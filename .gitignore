@@ -1,0 +1,9 @@
+dist/
+.astro/
+node_modules/
+.env
+.env.*
+npm-debug.log*
+.DS_Store
+test-results/
+playwright-report/

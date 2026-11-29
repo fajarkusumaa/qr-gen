@@ -1,0 +1,390 @@
+---
+import { Check, Download, FolderDown, LoaderCircle, QrCode, SquareCheck, X } from "@lucide/astro";
+---
+
+<section class="results" aria-labelledby="results-title">
+  <div class="empty" id="empty-state">
+    <span class="empty-mark"><QrCode size={22} aria-hidden="true" /></span>
+    <h2 class="empty-title">Your codes will appear here</h2>
+    <p class="empty-sub">Paste links on the left, then hit Generate. Everything runs in your browser — nothing is uploaded.</p>
+  </div>
+
+  <div class="toolbar" id="toolbar" hidden>
+    <div class="summary">
+      <h2 class="summary-title" id="results-title">0 codes ready</h2>
+      <div class="progress">
+        <div
+          class="bar"
+          id="progress-bar"
+          role="progressbar"
+          aria-labelledby="results-title"
+          aria-valuemin="0"
+          aria-valuemax="0"
+          aria-valuenow="0">
+          <span class="bar-fill" id="progress-fill"></span>
+        </div>
+        <p class="summary-hint" id="summary-hint"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="select-btn" aria-pressed="false" disabled>
+        <span class="icon-select"><SquareCheck size={15} aria-hidden="true" /></span>
+        <span class="icon-cancel"><X size={15} aria-hidden="true" /></span>
+        <span id="select-label">Select</span>
+      </button>
+      <button type="button" class="btn btn--dark" id="zip-btn" disabled>
+        <FolderDown size={15} aria-hidden="true" />
+        <span id="zip-label">Download all (.zip)</span>
+      </button>
+    </div>
+  </div>
+
+  <ul class="grid" id="grid" aria-label="Generated QR codes"></ul>
+  <p class="sr-only" id="announcer" aria-live="polite"></p>
+
+  <template id="card-template">
+    <li class="card" data-state="pending">
+      <div class="qr-box">
+        <img class="qr-img" alt="" decoding="async" />
+        <svg class="qr-placeholder" viewBox="0 0 25 25" aria-hidden="true">
+          <path d="M0 0h7v7H0zM18 0h7v7h-7zM0 18h7v7H0z" fill="currentColor"></path>
+          <path d="M2 2h3v3H2zM20 2h3v3h-3zM2 20h3v3H2z" fill="var(--surface)"></path>
+          <path
+            d="M9 1h2v2H9zM13 0h2v2h-2zM9 5h3v2H9zM14 4h2v3h-2zM1 9h2v2H1zM5 10h2v2H5zM9 9h2v2H9zM13 9h3v2h-3zM18 9h2v2h-2zM22 10h3v2h-3zM10 13h2v3h-2zM14 13h2v2h-2zM2 13h3v2H2zM19 13h2v2h-2zM9 18h2v2H9zM13 18h3v2h-3zM18 17h3v2h-3zM22 20h2v3h-2zM9 22h4v2H9zM16 22h3v3h-3z"
+            fill="currentColor"></path>
+        </svg>
+      </div>
+      <div class="meta">
+        <div class="meta-text">
+          <p class="url"></p>
+          <p class="file"></p>
+        </div>
+        <span class="dl dl--pending" aria-hidden="true"><LoaderCircle size={16} /></span>
+        <a class="dl dl--ready" download><Download size={16} aria-hidden="true" /></a>
+      </div>
+      <label class="pick">
+        <input type="checkbox" />
+        <span class="pick-box"><Check size={13} stroke-width={3} aria-hidden="true" /></span>
+      </label>
+    </li>
+  </template>
+</section>
+
+<style>
+  .results {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding: 32px;
+  }
+
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: min(560px, calc(100dvh - var(--topbar-h) - 64px));
+    border: 1px dashed #d3d6db;
+    border-radius: 12px;
+    padding: 32px;
+    text-align: center;
+  }
+
+  .empty-mark {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 6px;
+    border-radius: 11px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+
+  .empty-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .empty-sub {
+    max-width: 34ch;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .toolbar[hidden],
+  .empty[hidden] {
+    display: none;
+  }
+
+  .summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .summary-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+
+  .bar {
+    flex: none;
+    width: 180px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--track);
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--accent);
+    transform: scaleX(var(--p, 0));
+    transform-origin: left;
+    transition: transform 160ms ease-out;
+  }
+
+  .summary-hint {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .icon-select,
+  .icon-cancel {
+    display: flex;
+  }
+
+  .icon-cancel,
+  [aria-pressed="true"] .icon-select {
+    display: none;
+  }
+
+  [aria-pressed="true"] .icon-cancel {
+    display: flex;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .grid :global(.card) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .grid :global(.qr-box) {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 6px;
+    background: #fff;
+    overflow: hidden;
+  }
+
+  /* Absolutely positioned so a taller captioned PNG scales down to fit instead of stretching the box. */
+  .grid :global(.qr-img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .grid :global(.qr-placeholder) {
+    width: 78%;
+    height: 78%;
+    color: var(--placeholder);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  .grid :global(.meta) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .grid :global(.meta-text) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .grid :global(.url) {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .grid :global(.file) {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .grid :global(.dl) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--canvas);
+    color: var(--ink);
+  }
+
+  .grid :global(a.dl:hover) {
+    background: #e6e8eb;
+  }
+
+  .grid :global(.dl--pending) {
+    color: var(--muted);
+  }
+
+  .grid :global(.dl--pending svg) {
+    animation: spin 0.9s linear infinite;
+  }
+
+  .grid :global(.card[data-state="pending"] .url) {
+    color: var(--muted);
+  }
+
+  .grid :global(.card[data-state="pending"] .qr-img),
+  .grid :global(.card[data-state="pending"] .dl--ready),
+  .grid :global(.card[data-state="ready"] .qr-placeholder),
+  .grid :global(.card[data-state="ready"] .dl--pending),
+  .grid :global(.card[data-state="error"] .qr-img),
+  .grid :global(.card[data-state="error"] .dl) {
+    display: none;
+  }
+
+  .grid :global(.card[data-state="error"] .qr-placeholder) {
+    color: var(--danger-bg);
+    animation: none;
+  }
+
+  .grid :global(.card[data-state="error"] .file) {
+    color: var(--danger);
+  }
+
+  /* Selection mode */
+  .grid :global(.pick) {
+    display: none;
+  }
+
+  :global(.grid.is-selecting .card[data-state="ready"] .pick) {
+    position: absolute;
+    inset: 0;
+    display: block;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .grid :global(.pick input) {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .grid :global(.pick-box) {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 1.5px solid #c9ccd2;
+    border-radius: 6px;
+    background: var(--surface);
+    color: transparent;
+    box-shadow: 0 1px 2px rgb(14 15 18 / 0.12);
+  }
+
+  .grid :global(.pick input:checked + .pick-box) {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .grid :global(.pick input:focus-visible + .pick-box) {
+    box-shadow: var(--focus);
+  }
+
+  .grid :global(.card:has(.pick input:checked)) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .results {
+      padding: 20px 16px;
+    }
+    .grid {
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .actions {
+      width: 100%;
+    }
+    .actions .btn {
+      flex: 1;
+    }
+  }
+</style>
