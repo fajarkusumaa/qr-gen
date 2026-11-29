@@ -36,9 +36,23 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return text.slice(0, lo) + "…";
 }
 
-let fontReady: Promise<unknown> | null = null;
+const NAME_FONT = '"Inter Variable", Inter, system-ui, sans-serif';
+const fontsReady = new Map<string, Promise<unknown>>();
 
-export async function renderQrPng(url: string, opts: RenderOptions): Promise<Blob> {
+function loadFont(font: string): Promise<unknown> {
+  let p = fontsReady.get(font);
+  if (!p) {
+    p = document.fonts?.load(font).catch(() => undefined) ?? Promise.resolve();
+    fontsReady.set(font, p);
+  }
+  return p;
+}
+
+/**
+ * Render one QR code as a PNG. With `opts.caption`, a strip under the code shows `name`
+ * (in the sans font) or, for unnamed links, the shortened URL (in the mono font).
+ */
+export async function renderQrPng(url: string, opts: RenderOptions, name = ""): Promise<Blob> {
   const qr = document.createElement("canvas");
   await QRCode.toCanvas(qr, url, {
     width: opts.size,
@@ -49,9 +63,11 @@ export async function renderQrPng(url: string, opts: RenderOptions): Promise<Blo
   if (!opts.caption) return toBlob(qr);
 
   const strip = outputHeight(opts) - opts.size;
-  const fontSize = Math.round(strip * 0.4);
-  fontReady ??= document.fonts?.load(`500 ${fontSize}px ${CAPTION_FONT}`).catch(() => undefined);
-  await fontReady;
+  const label = name.trim();
+  const font = label
+    ? `600 ${Math.round(strip * 0.42)}px ${NAME_FONT}`
+    : `500 ${Math.round(strip * 0.4)}px ${CAPTION_FONT}`;
+  await loadFont(font);
 
   const out = document.createElement("canvas");
   out.width = opts.size;
@@ -62,11 +78,11 @@ export async function renderQrPng(url: string, opts: RenderOptions): Promise<Blo
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(qr, 0, 0);
   ctx.fillStyle = opts.fg;
-  ctx.font = `500 ${fontSize}px ${CAPTION_FONT}`;
+  ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const pad = Math.round(opts.size * 0.06);
   // Sit slightly above the strip's centre: the QR's quiet zone already adds white space above.
-  ctx.fillText(fitText(ctx, displayUrl(url), opts.size - pad * 2), opts.size / 2, opts.size + strip * 0.4);
+  ctx.fillText(fitText(ctx, label || displayUrl(url), opts.size - pad * 2), opts.size / 2, opts.size + strip * 0.4);
   return toBlob(out);
 }

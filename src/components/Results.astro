@@ -267,9 +267,18 @@ import { Check, Download, FolderDown, LoaderCircle, QrCode, SquareCheck, X } fro
     white-space: nowrap;
   }
 
+  .grid :global(.url.is-named) {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
   .grid :global(.file) {
+    overflow: hidden;
     color: var(--muted);
     font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .grid :global(.dl) {

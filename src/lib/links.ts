@@ -5,15 +5,49 @@ export interface LinkLine {
   line: number;
   text: string;
   valid: boolean;
+  /** Characters at the start of `text` that hold the name and its separator (0 when unnamed). */
+  prefixLength: number;
+}
+
+export interface LinkEntry {
+  url: string;
+  /** Optional label typed before the URL, e.g. "Spring Sale | https://…". */
+  name: string;
 }
 
 export interface ParsedLinks {
   /** Every editor line, including blank ones, so the gutter stays aligned. */
   lines: LinkLine[];
-  /** Valid URLs in input order, capped at MAX_LINKS. */
-  urls: string[];
+  /** Valid links in input order, capped at MAX_LINKS. */
+  links: LinkEntry[];
   validCount: number;
   invalidLines: number[];
+}
+
+const NAME_SEPARATOR = /[\s,;|:\-–—]+$/;
+
+/**
+ * Split one editor line into an optional name and the URL.
+ * The URL starts at the first "http(s)://" that begins a token (so "?to=https://…" inside a URL doesn't count);
+ * failing that, it is the last whitespace-separated token.
+ * Accepts "Name | https://…", "Name, https://…", "Name https://…" or just the URL.
+ */
+export function splitLine(raw: string): { name: string; url: string; prefixLength: number } {
+  const trimmedEnd = raw.replace(/\s+$/, "");
+  const leading = trimmedEnd.length - trimmedEnd.trimStart().length;
+  const text = trimmedEnd.slice(leading);
+
+  let urlStart = -1;
+  const scheme = /(^|[\s,;|:\-–—(])(https?:\/\/)/i.exec(text);
+  if (scheme) urlStart = scheme.index + scheme[1].length;
+  else {
+    const space = text.search(/\s\S*$/);
+    if (space >= 0) urlStart = space + 1;
+  }
+  if (urlStart <= 0) return { name: "", url: text, prefixLength: 0 };
+
+  const name = text.slice(0, urlStart).replace(NAME_SEPARATOR, "").trim();
+  return { name, url: text.slice(urlStart), prefixLength: leading + urlStart };
 }
 
 export function isValidUrl(value: string): boolean {
@@ -28,19 +62,51 @@ export function isValidUrl(value: string): boolean {
 
 export function parseLinks(text: string): ParsedLinks {
   const lines: LinkLine[] = [];
-  const valid: string[] = [];
+  const valid: LinkEntry[] = [];
   const invalidLines: number[] = [];
 
   text.split(/\r?\n/).forEach((raw, i) => {
-    const trimmed = raw.trim();
-    const ok = trimmed === "" || isValidUrl(trimmed);
-    lines.push({ line: i + 1, text: raw, valid: ok });
-    if (!trimmed) return;
-    if (ok) valid.push(trimmed);
+    if (!raw.trim()) {
+      lines.push({ line: i + 1, text: raw, valid: true, prefixLength: 0 });
+      return;
+    }
+    const { name, url, prefixLength } = splitLine(raw);
+    const ok = isValidUrl(url);
+    lines.push({ line: i + 1, text: raw, valid: ok, prefixLength: ok ? prefixLength : 0 });
+    if (ok) valid.push({ url, name });
     else invalidLines.push(i + 1);
   });
 
-  return { lines, urls: valid.slice(0, MAX_LINKS), validCount: valid.length, invalidLines };
+  return { lines, links: valid.slice(0, MAX_LINKS), validCount: valid.length, invalidLines };
+}
+
+/** Make a label safe as a file name on Windows, macOS and Linux. Returns "" if nothing usable is left. */
+export function safeFileStem(name: string): string {
+  return name
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+|[. ]+$/g, "")
+    .slice(0, 80)
+    .trim();
+}
+
+const RESERVED_WINDOWS = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+
+/**
+ * File name for every link: the link's name when it has one, else qr-001 style by position.
+ * Clashes (case-insensitive, as on Windows/macOS) get " (2)", " (3)" … appended.
+ */
+export function assignFileNames(links: LinkEntry[]): string[] {
+  const used = new Set<string>();
+  return links.map((link, i) => {
+    let stem = safeFileStem(link.name);
+    if (!stem || RESERVED_WINDOWS.test(stem)) stem = fileName(i, links.length).replace(/\.png$/, "");
+    let candidate = stem;
+    for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${stem} (${n})`;
+    used.add(candidate.toLowerCase());
+    return `${candidate}.png`;
+  });
 }
 
 export function padNumber(n: number, width: number): string {
@@ -125,21 +191,40 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
+const NAME_HEADER = /^(name|nama|label|title|judul|filename|file name|nama file)$/i;
+
 /**
- * Pull links out of a CSV: per row, the first cell that looks like a URL.
- * If no cell anywhere looks like one, fall back to the first column (minus a header row).
+ * Pull links (and names) out of a CSV: per row, the first cell that looks like a URL.
+ * The name comes from a header-labelled column ("name", "nama", "label", …) if there is one,
+ * otherwise from the row's first other non-empty cell.
+ * If no cell anywhere looks like a URL, fall back to the first column (minus a header row), unnamed.
  */
-export function extractLinksFromCsv(text: string): string[] {
+export function extractLinksFromCsv(text: string): LinkEntry[] {
   const rows = parseCsv(text);
   const looksLikeUrl = (c: string) => /^https?:\/\//i.test(c.trim());
-  const found = rows
-    .map((r) => r.find(looksLikeUrl)?.trim())
-    .filter((c): c is string => Boolean(c));
+  const header = rows[0] && !rows[0].some(looksLikeUrl) ? rows[0] : null;
+  const nameCol = header ? header.findIndex((c) => NAME_HEADER.test(c.trim())) : -1;
+
+  const found: LinkEntry[] = [];
+  for (const row of rows) {
+    const urlCol = row.findIndex(looksLikeUrl);
+    if (urlCol < 0) continue;
+    const name =
+      nameCol >= 0 && nameCol !== urlCol
+        ? (row[nameCol] ?? "")
+        : (row.find((c, i) => i !== urlCol && c.trim() && !looksLikeUrl(c)) ?? "");
+    found.push({ url: row[urlCol].trim(), name: name.replace(/\s+/g, " ").trim() });
+  }
   if (found.length) return found;
   return rows
     .slice(1)
-    .map((r) => (r[0] ?? "").trim())
-    .filter(Boolean);
+    .map((r) => ({ url: (r[0] ?? "").trim(), name: "" }))
+    .filter((l) => l.url);
+}
+
+/** One editor line for a link: "Name | https://…" or just the URL. */
+export function formatLine(link: LinkEntry): string {
+  return link.name ? `${link.name} | ${link.url}` : link.url;
 }
 
 export function hexToRgb(hex: string): [number, number, number] | null {

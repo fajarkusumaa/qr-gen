@@ -10,7 +10,7 @@ const levels = [
   { value: "Q", label: "Q 25%" },
   { value: "H", label: "H 30%" },
 ];
-const placeholder = "https://acme.co/spring-sale\nhttps://acme.co/menu/lunch\nhttps://acme.co/store/jakarta";
+const placeholder = "Spring Sale | https://acme.co/spring-sale\nLunch Menu | https://acme.co/menu/lunch\nhttps://acme.co/store/jakarta";
 ---
 
 <form class="panel" id="generator-form" novalidate>
@@ -18,6 +18,9 @@ const placeholder = "https://acme.co/spring-sale\nhttps://acme.co/menu/lunch\nht
     <h1 class="title">Paste your links</h1>
     <p class="sub" id="links-hint">
       One URL per line — up to {MAX_LINKS} at a time. Each link becomes its own PNG.
+    </p>
+    <p class="sub sub--tip">
+      Add a name before a link — <code>Spring Sale | https://…</code> — to use it as the file name and caption.
     </p>
   </div>
 
@@ -79,8 +82,8 @@ const placeholder = "https://acme.co/spring-sale\nhttps://acme.co/menu/lunch\nht
 
     <div class="toggle-row">
       <div class="toggle-text">
-        <span class="toggle-title" id="caption-label">Print URL under each code</span>
-        <span class="toggle-hint" id="caption-hint">Adds a caption strip to the PNG</span>
+        <span class="toggle-title" id="caption-label">Print name under each code</span>
+        <span class="toggle-hint" id="caption-hint">Adds a caption strip — the URL if a link has no name</span>
       </div>
       <button
         type="button"
@@ -130,6 +133,20 @@ const placeholder = "https://acme.co/spring-sale\nhttps://acme.co/menu/lunch\nht
     color: var(--muted);
     font-size: 14px;
     line-height: 1.45;
+  }
+
+  .sub--tip {
+    font-size: 12.5px;
+  }
+
+  .sub code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    white-space: nowrap;
   }
 
   /* Editor: a transparent textarea over a backdrop that draws line numbers and invalid-line highlights.
@@ -188,6 +205,11 @@ const placeholder = "https://acme.co/spring-sale\nhttps://acme.co/menu/lunch\nht
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-all;
+  }
+
+  /* Colour only: a weight change would shift glyph widths and misalign the textarea on top. */
+  .editor-backdrop :global(.name) {
+    color: #2f6fdb;
   }
 
   .editor-backdrop :global(.row.is-invalid) {

@@ -1,14 +1,16 @@
 import JSZip from "jszip";
 import {
   MAX_LINKS,
+  assignFileNames,
   colorWarning,
   describeInvalid,
   displayUrl,
   extractLinksFromCsv,
-  fileName,
+  formatLine,
   lineNumberWidth,
   padNumber,
   parseLinks,
+  type LinkEntry,
 } from "../lib/links";
 import { outputHeight, renderQrPng, type ErrorLevel, type RenderOptions } from "../lib/render";
 
@@ -49,7 +51,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 /* ---------------- Link editor ---------------- */
 
-let currentUrls: string[] = [];
+let currentLinks: LinkEntry[] = [];
 
 function renderEditor(): void {
   const parsed = parseLinks(textarea.value);
@@ -65,7 +67,15 @@ function renderEditor(): void {
     no.textContent = padNumber(line.line, width);
     const text = document.createElement("span");
     text.className = "text";
-    text.textContent = line.text;
+    if (line.prefixLength) {
+      // Colour only — weight changes would shift glyph widths and misalign the textarea on top.
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = line.text.slice(0, line.prefixLength);
+      text.append(name, line.text.slice(line.prefixLength));
+    } else {
+      text.textContent = line.text;
+    }
     row.append(no, text);
     if (!line.valid) {
       const warn = document.createElement("span");
@@ -77,7 +87,7 @@ function renderEditor(): void {
   }
   backdrop.replaceChildren(frag);
 
-  currentUrls = parsed.urls;
+  currentLinks = parsed.links;
   const over = parsed.validCount > MAX_LINKS;
   validCount.textContent = over
     ? `${parsed.validCount} valid · first ${MAX_LINKS} used`
@@ -115,7 +125,7 @@ csvInput.addEventListener("change", async () => {
     return;
   }
   const existing = textarea.value.replace(/\s+$/, "");
-  textarea.value = (existing ? existing + "\n" : "") + links.join("\n");
+  textarea.value = (existing ? existing + "\n" : "") + links.map(formatLine).join("\n");
   renderEditor();
   announce(`Imported ${links.length} link${links.length === 1 ? "" : "s"} from ${file.name}.`);
 });
@@ -198,7 +208,7 @@ function readOptions(): RenderOptions {
 }
 
 function updateGenerateButton(): void {
-  const n = currentUrls.length;
+  const n = currentLinks.length;
   generateLabel.textContent = n ? `Generate ${n} QR code${n === 1 ? "" : "s"}` : "Generate QR codes";
   generateBtn.disabled = n === 0 || !colorsValid();
 }
@@ -207,7 +217,10 @@ function updateGenerateButton(): void {
 
 interface Item {
   url: string;
-  name: string;
+  /** The link's label from the editor ("" when unnamed). */
+  label: string;
+  /** Download file name, e.g. "Spring Sale.png" or "qr-003.png". */
+  file: string;
   card: HTMLLIElement;
   checkbox: HTMLInputElement;
   blob?: Blob;
@@ -230,21 +243,23 @@ function clearResults(): void {
   grid.replaceChildren();
 }
 
-function createCard(url: string, name: string): Item {
+function createCard(link: LinkEntry, file: string): Item {
   const card = (cardTemplate.content.firstElementChild as HTMLLIElement).cloneNode(true) as HTMLLIElement;
   const q = <T extends Element>(sel: string) => card.querySelector(sel) as T;
-  const shown = displayUrl(url);
-  q<HTMLParagraphElement>(".url").textContent = shown;
-  q<HTMLParagraphElement>(".url").title = url;
+  const shown = displayUrl(link.url);
+  const title = q<HTMLParagraphElement>(".url");
+  title.textContent = link.name || shown;
+  title.title = link.url;
+  title.classList.toggle("is-named", Boolean(link.name));
   q<HTMLParagraphElement>(".file").textContent = "Generating…";
-  q<HTMLImageElement>(".qr-img").alt = `QR code for ${shown}`;
-  const link = q<HTMLAnchorElement>(".dl--ready");
-  link.download = name;
-  link.setAttribute("aria-label", `Download ${name}`);
+  q<HTMLImageElement>(".qr-img").alt = `QR code for ${link.name ? `${link.name} (${shown})` : shown}`;
+  const download = q<HTMLAnchorElement>(".dl--ready");
+  download.download = file;
+  download.setAttribute("aria-label", `Download ${file}`);
   const checkbox = q<HTMLInputElement>(".pick input");
-  checkbox.setAttribute("aria-label", `Select ${name} (${shown})`);
+  checkbox.setAttribute("aria-label", `Select ${file} (${shown})`);
   checkbox.addEventListener("change", updateZipButton);
-  return { url, name, card, checkbox };
+  return { url: link.url, label: link.name, file, card, checkbox };
 }
 
 function readyItems(): Item[] {
@@ -284,8 +299,8 @@ function setSelecting(on: boolean): void {
 selectBtn.addEventListener("click", () => setSelecting(!selecting));
 
 async function generate(): Promise<void> {
-  const urls = currentUrls.slice();
-  if (!urls.length || !colorsValid()) return;
+  const links = currentLinks.slice();
+  if (!links.length || !colorsValid()) return;
   const opts = readOptions();
   const id = ++runId;
   running = true;
@@ -296,15 +311,20 @@ async function generate(): Promise<void> {
   toolbar.hidden = false;
   selectBtn.disabled = true;
 
-  const total = urls.length;
-  const first = fileName(0, total).replace(/\.png$/, "");
-  const last = fileName(total - 1, total).replace(/\.png$/, "");
-  const caption = opts.caption ? " · with URL caption" : "";
-  summaryHint.textContent = `PNG · ${opts.size} × ${outputHeight(opts)}${caption} · named ${
-    total > 1 ? `${first} … ${last}` : first
-  }`;
+  const total = links.length;
+  const files = assignFileNames(links);
+  const named = links.filter((l) => l.name).length;
+  const stem = (f: string) => f.replace(/\.png$/, "");
+  const naming =
+    named === total
+      ? "named from your labels"
+      : named > 0
+        ? `${named} named, ${total - named} numbered`
+        : `named ${total > 1 ? `${stem(files[0])} … ${stem(files[total - 1])}` : stem(files[0])}`;
+  const caption = opts.caption ? (named ? " · with caption" : " · with URL caption") : "";
+  summaryHint.textContent = `PNG · ${opts.size} × ${outputHeight(opts)}${caption} · ${naming}`;
 
-  items = urls.map((url, i) => createCard(url, fileName(i, total)));
+  items = links.map((link, i) => createCard(link, files[i]));
   grid.replaceChildren(...items.map((i) => i.card));
   setProgress(0, total);
   updateZipButton();
@@ -314,13 +334,13 @@ async function generate(): Promise<void> {
     if (id !== runId) return;
     const q = <T extends Element>(sel: string) => item.card.querySelector(sel) as T;
     try {
-      const blob = await renderQrPng(item.url, opts);
+      const blob = await renderQrPng(item.url, opts, item.label);
       if (id !== runId) return;
       item.blob = blob;
       item.objectUrl = URL.createObjectURL(blob);
       q<HTMLImageElement>(".qr-img").src = item.objectUrl;
       q<HTMLAnchorElement>(".dl--ready").href = item.objectUrl;
-      q<HTMLParagraphElement>(".file").textContent = `${item.name} · ${opts.size}px`;
+      q<HTMLParagraphElement>(".file").textContent = `${item.file} · ${opts.size}px`;
       item.card.dataset.state = "ready";
     } catch {
       q<HTMLParagraphElement>(".file").textContent = "Too long to encode";
@@ -369,8 +389,9 @@ zipBtn.addEventListener("click", async () => {
   zipLabel.textContent = "Zipping…";
   try {
     const zip = new JSZip();
-    for (const item of chosen) zip.file(item.name, item.blob as Blob);
-    zip.file("links.csv", ["file,url", ...chosen.map((i) => `${i.name},${csvCell(i.url)}`)].join("\n") + "\n");
+    for (const item of chosen) zip.file(item.file, item.blob as Blob);
+    const rows = chosen.map((i) => [i.file, i.label, i.url].map(csvCell).join(","));
+    zip.file("links.csv", ["file,name,url", ...rows].join("\n") + "\n");
     // PNGs are already compressed, so storing them is as small as deflating and much faster.
     const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");

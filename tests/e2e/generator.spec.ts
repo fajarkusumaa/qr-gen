@@ -37,7 +37,7 @@ test("validates links as you type", async ({ page }) => {
 test("generates scannable PNGs and zips them", async ({ page }) => {
   await pasteLinks(page, LINKS.join("\n"));
   await page.getByRole("radio", { name: "512 px" }).check();
-  await page.getByRole("switch", { name: "Print URL under each code" }).click();
+  await page.getByRole("switch", { name: "Print name under each code" }).click();
   await page.locator("#generate-btn").click();
 
   await expect(page.locator("#results-title")).toHaveText("3 of 3 codes ready");
@@ -63,7 +63,50 @@ test("generates scannable PNGs and zips them", async ({ page }) => {
     expect(png).toEqual({ text: url, width: 512, height: 512 });
   }
   expect(await zip.file("links.csv")!.async("string")).toBe(
-    `file,url\n${VALID.map((u, i) => `qr-00${i + 1}.png,${u}`).join("\n")}\n`,
+    `file,name,url\n${VALID.map((u, i) => `qr-00${i + 1}.png,,${u}`).join("\n")}\n`,
+  );
+});
+
+test("named links download under their names", async ({ page }) => {
+  await pasteLinks(
+    page,
+    ["Spring Sale | https://acme.co/spring-sale", "Toko: Jakarta/Pusat https://acme.co/store", "https://acme.co/wifi", "spring sale, https://acme.co/dupe"].join("\n"),
+  );
+  await expect(page.locator("#valid-count")).toHaveText("4 valid");
+  await expect(page.locator(".editor-backdrop .row .name")).toHaveCount(3);
+  await page.locator("#generate-btn").click();
+
+  await expect(page.locator('.card[data-state="ready"]')).toHaveCount(4);
+  await expect(page.locator("#summary-hint")).toHaveText(
+    "PNG · 1024 × 1137 · with caption · 3 named, 1 numbered",
+  );
+  await expect(page.locator(".card .url").first()).toHaveText("Spring Sale");
+
+  const single = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download Spring Sale.png" }).click();
+  expect((await single).suggestedFilename()).toBe("Spring Sale.png");
+
+  const zipped = page.waitForEvent("download");
+  await page.locator("#zip-btn").click();
+  const zip = await JSZip.loadAsync(await readFile(await (await zipped).path()));
+  expect(Object.keys(zip.files).sort()).toEqual([
+    "Spring Sale.png",
+    "Toko Jakarta Pusat.png",
+    "links.csv",
+    "qr-003.png",
+    "spring sale (2).png",
+  ]);
+  const png = decode(await zip.file("Toko Jakarta Pusat.png")!.async("nodebuffer"));
+  expect(png.text).toBe("https://acme.co/store");
+  expect(await zip.file("links.csv")!.async("string")).toBe(
+    [
+      "file,name,url",
+      "Spring Sale.png,Spring Sale,https://acme.co/spring-sale",
+      "Toko Jakarta Pusat.png,Toko: Jakarta/Pusat,https://acme.co/store",
+      "qr-003.png,,https://acme.co/wifi",
+      "spring sale (2).png,spring sale,https://acme.co/dupe",
+      "",
+    ].join("\n"),
   );
 });
 
@@ -72,6 +115,7 @@ test("caption adds a strip below the code and it still scans", async ({ page }) 
   await page.getByRole("radio", { name: "H 30%" }).check();
   await page.locator("#generate-btn").click();
   await expect(page.locator("#summary-hint")).toHaveText("PNG · 1024 × 1137 · with URL caption · named qr-001");
+  await expect(page.locator(".card .url").first()).not.toHaveClass(/is-named/);
 
   const pending = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download qr-001.png" }).click();
@@ -111,7 +155,9 @@ test("imports links from a CSV file", async ({ page }) => {
     mimeType: "text/csv",
     buffer: Buffer.from("name,url\nSpring,https://acme.co/spring\nLunch,https://acme.co/lunch\n"),
   });
-  await expect(page.getByLabel("Links, one per line")).toHaveValue("https://acme.co/spring\nhttps://acme.co/lunch");
+  await expect(page.getByLabel("Links, one per line")).toHaveValue(
+    "Spring | https://acme.co/spring\nLunch | https://acme.co/lunch",
+  );
   await expect(page.locator("#valid-count")).toHaveText("2 valid");
 });
 

@@ -7,10 +7,13 @@ Built with [Astro](https://astro.build) from the `bulk-qr-generator.pen` design.
 ## Features
 
 - Line-numbered link editor with live validation (invalid lines are highlighted)
-- CSV / TXT import — finds the URL column automatically (`,` `;` or tab delimited)
+- Optional name per link — `Spring Sale | https://acme.co/spring-sale` (also `,` `-` `:` or just a space before the URL).
+  The name becomes the download file name (`Spring Sale.png`) and the caption; unnamed links fall back to `qr-001.png` and the URL.
+  Clashing names get ` (2)`, ` (3)` …; characters not allowed in file names are removed.
+- CSV / TXT import — finds the URL column automatically (`,` `;` or tab delimited), and picks up a `name` / `nama` / `label` column
 - PNG size 512 / 1024 / 2048 px, error correction L / M / Q / H, custom colours with a contrast warning
-- Optional URL caption strip printed under each code
-- Per-code download, “Download all” or “Select” a subset as a ZIP (includes a `links.csv` manifest)
+- Optional caption strip printed under each code (the name, or the URL if unnamed)
+- Per-code download, “Download all” or “Select” a subset as a ZIP (includes a `links.csv` manifest: file, name, url)
 
 ## Development
 
